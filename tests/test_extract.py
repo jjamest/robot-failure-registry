@@ -1,12 +1,7 @@
 import json
 from unittest.mock import MagicMock, patch
 from pipeline.extract import parse_claude_response, validate_record, extract_from_paper
-
-VALID_FAILURE_TYPES = [
-    "Perception Failure", "Planning Failure", "Control Failure",
-    "Sim-to-Real Gap", "Distribution Shift", "Reward Misspecification",
-    "Data Quality Issue", "Hardware Failure", "Task Specification Failure",
-]
+from pipeline.prompts import VALID_FAILURE_TYPES
 
 def test_parse_claude_response_valid():
     raw = json.dumps([{
@@ -55,9 +50,17 @@ def test_validate_record_rejects_missing_required_fields():
     assert validate_record(record) is False
 
 def test_extract_from_paper_upserts_papers_table():
-    """extract_from_paper must upsert a row into papers before inserting failure records."""
+    """extract_from_paper must upsert into papers with correct payload before inserting failure records."""
+    papers_mock = MagicMock()
+    failure_mock = MagicMock()
+    failure_mock.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = []
+
+    def table_side_effect(name):
+        return papers_mock if name == "papers" else failure_mock
+
     supabase = MagicMock()
-    supabase.table.return_value.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = []
+    supabase.table.side_effect = table_side_effect
+
     claude = MagicMock()
     claude.messages.create.return_value.stop_reason = "end_turn"
     claude.messages.create.return_value.content = [MagicMock(text='[{"failure_type": "Hardware Failure", "robot_task": "navigation", "cause": "motor burned", "source": "Sec 3", "source_type": "arxiv"}]')]
@@ -73,6 +76,13 @@ def test_extract_from_paper_upserts_papers_table():
 
     extract_from_paper(paper, claude, supabase)
 
-    calls = supabase.table.call_args_list
-    table_names = [c.args[0] for c in calls]
-    assert "papers" in table_names
+    papers_mock.upsert.assert_called_once_with(
+        {
+            "arxiv_id": "2401.00001",
+            "title": "Test Paper",
+            "abstract": "This paper studies robot failures.",
+            "authors": ["Alice", "Bob"],
+            "pdf_url": "https://arxiv.org/pdf/2401.00001",
+        },
+        on_conflict="arxiv_id",
+    )
