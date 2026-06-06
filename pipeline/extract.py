@@ -1,0 +1,130 @@
+import json
+import logging
+import os
+import re
+from pathlib import Path
+
+import anthropic
+from dotenv import load_dotenv
+from supabase import create_client
+
+from pipeline.prompts import build_extraction_prompt, VALID_FAILURE_TYPES
+
+load_dotenv()
+
+_PROJECT_ROOT = Path(__file__).parent.parent
+CACHE_DIR = _PROJECT_ROOT / "data" / "cache"
+ERROR_LOG = _PROJECT_ROOT / "extraction_errors.log"
+
+VALID_FAILURE_TYPES_SET = set(VALID_FAILURE_TYPES)
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+log = logging.getLogger(__name__)
+
+
+def parse_claude_response(raw: str) -> list[dict]:
+    # Strip markdown fences if present
+    raw = re.sub(r"^```(?:json)?\s*", "", raw.strip())
+    raw = re.sub(r"\s*```$", "", raw.strip())
+    try:
+        data = json.loads(raw)
+        if isinstance(data, list):
+            return data
+        return []
+    except json.JSONDecodeError:
+        return []
+
+
+def validate_record(record: dict) -> bool:
+    required = {"failure_type", "robot_task", "source", "source_type"}
+    if not required.issubset(record.keys()):
+        return False
+    if record["failure_type"] not in VALID_FAILURE_TYPES_SET:
+        return False
+    return True
+
+
+def already_extracted(supabase_client, arxiv_id: str) -> bool:
+    result = (
+        supabase_client.table("failure_records")
+        .select("id")
+        .eq("arxiv_id", arxiv_id)
+        .limit(1)
+        .execute()
+    )
+    return len(result.data) > 0
+
+
+def extract_from_paper(paper: dict, claude_client, supabase_client) -> int:
+    arxiv_id = paper["arxiv_id"]
+
+    if already_extracted(supabase_client, arxiv_id):
+        log.info(f"Already extracted: {arxiv_id}")
+        return 0
+
+    system_prompt, user_message = build_extraction_prompt(paper["relevant_text"])
+
+    try:
+        message = claude_client.messages.create(
+            model="claude-sonnet-4-6",
+            max_tokens=4096,
+            system=system_prompt,
+            messages=[{"role": "user", "content": user_message}],
+        )
+        raw = message.content[0].text
+    except Exception as e:
+        log.warning(f"Claude API error for {arxiv_id}: {e}")
+        _log_error(arxiv_id, paper.get("title", ""), f"Claude API error: {e}")
+        return 0
+
+    records = parse_claude_response(raw)
+    if not records:
+        log.warning(f"No parseable records for {arxiv_id}")
+        _log_error(arxiv_id, paper.get("title", ""), "Unparseable Claude response")
+        return 0
+
+    inserted = 0
+    for record in records:
+        if not validate_record(record):
+            log.warning(f"Invalid record in {arxiv_id}: {record.get('failure_type')}")
+            _log_error(arxiv_id, paper.get("title", ""), f"Invalid failure_type: {record.get('failure_type')}")
+            continue
+
+        record["arxiv_id"] = arxiv_id
+        record["paper_title"] = paper.get("title")
+
+        try:
+            supabase_client.table("failure_records").insert(record).execute()
+            inserted += 1
+        except Exception as e:
+            log.warning(f"Supabase insert failed for {arxiv_id}: {e}")
+            _log_error(arxiv_id, paper.get("title", ""), f"Supabase insert error: {e}")
+
+    log.info(f"Extracted {inserted} records from {arxiv_id}")
+    return inserted
+
+
+def _log_error(arxiv_id: str, title: str, reason: str):
+    with open(ERROR_LOG, "a") as f:
+        f.write(f"{arxiv_id}\t{title[:80]}\t{reason}\n")
+
+
+def extract_all():
+    claude_client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
+    supabase_client = create_client(
+        os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"]
+    )
+
+    cache_files = sorted(CACHE_DIR.glob("*.json"))
+    log.info(f"Found {len(cache_files)} cached papers")
+
+    total = 0
+    for path in cache_files:
+        paper = json.loads(path.read_text())
+        total += extract_from_paper(paper, claude_client, supabase_client)
+
+    log.info(f"Extraction complete. {total} total records inserted.")
+
+
+if __name__ == "__main__":
+    extract_all()
