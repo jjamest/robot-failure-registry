@@ -19,3 +19,12 @@ CREATE INDEX IF NOT EXISTS failure_records_fts ON failure_records
         coalesce(robot_task,'') || ' ' ||
         coalesce(failure_type,'')
     ));
+
+-- Enable RLS and allow public reads (no user data in this table)
+ALTER TABLE failure_records ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "allow_public_read" ON failure_records
+    FOR SELECT USING (true);
+
+CREATE POLICY "allow_service_insert" ON failure_records
+    FOR INSERT WITH CHECK (true);
