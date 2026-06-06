@@ -1,6 +1,6 @@
 import json
 from unittest.mock import MagicMock, patch
-from pipeline.extract import parse_claude_response, validate_record
+from pipeline.extract import parse_claude_response, validate_record, extract_from_paper
 
 VALID_FAILURE_TYPES = [
     "Perception Failure", "Planning Failure", "Control Failure",
@@ -53,3 +53,26 @@ def test_validate_record_accepts_valid():
 def test_validate_record_rejects_missing_required_fields():
     record = {"failure_type": "Hardware Failure"}
     assert validate_record(record) is False
+
+def test_extract_from_paper_upserts_papers_table():
+    """extract_from_paper must upsert a row into papers before inserting failure records."""
+    supabase = MagicMock()
+    supabase.table.return_value.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = []
+    claude = MagicMock()
+    claude.messages.create.return_value.stop_reason = "end_turn"
+    claude.messages.create.return_value.content = [MagicMock(text='[{"failure_type": "Hardware Failure", "robot_task": "navigation", "cause": "motor burned", "source": "Sec 3", "source_type": "arxiv"}]')]
+
+    paper = {
+        "arxiv_id": "2401.00001",
+        "title": "Test Paper",
+        "abstract": "This paper studies robot failures.",
+        "authors": ["Alice", "Bob"],
+        "pdf_url": "https://arxiv.org/pdf/2401.00001",
+        "relevant_text": "Motor burned during navigation test.",
+    }
+
+    extract_from_paper(paper, claude, supabase)
+
+    calls = supabase.table.call_args_list
+    table_names = [c.args[0] for c in calls]
+    assert "papers" in table_names

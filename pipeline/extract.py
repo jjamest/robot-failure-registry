@@ -60,6 +60,19 @@ def already_extracted(supabase_client, arxiv_id: str) -> bool:
 def extract_from_paper(paper: dict, claude_client, supabase_client) -> int:
     arxiv_id = paper["arxiv_id"]
 
+    # Always upsert paper metadata regardless of whether failure records exist
+    paper_row = {
+        "arxiv_id": arxiv_id,
+        "title": paper.get("title"),
+        "abstract": paper.get("abstract"),
+        "authors": paper.get("authors"),
+        "pdf_url": paper.get("pdf_url"),
+    }
+    try:
+        supabase_client.table("papers").upsert(paper_row, on_conflict="arxiv_id").execute()
+    except Exception as e:
+        log.warning(f"Failed to upsert paper metadata for {arxiv_id}: {e}")
+
     if already_extracted(supabase_client, arxiv_id):
         log.info(f"Already extracted: {arxiv_id}")
         return 0
