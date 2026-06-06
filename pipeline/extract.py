@@ -30,6 +30,8 @@ def parse_claude_response(raw: str) -> list[dict]:
         data = json.loads(raw)
         if isinstance(data, list):
             return data
+        if isinstance(data, dict):
+            return [data]
         return []
     except json.JSONDecodeError:
         return []
@@ -71,6 +73,10 @@ def extract_from_paper(paper: dict, claude_client, supabase_client) -> int:
             system=system_prompt,
             messages=[{"role": "user", "content": user_message}],
         )
+        if message.stop_reason == "max_tokens":
+            log.warning(f"Claude response truncated (max_tokens) for {arxiv_id} — JSON likely malformed")
+            _log_error(arxiv_id, paper.get("title", ""), "Claude response truncated at max_tokens")
+            return 0
         raw = message.content[0].text
     except Exception as e:
         log.warning(f"Claude API error for {arxiv_id}: {e}")
@@ -92,6 +98,15 @@ def extract_from_paper(paper: dict, claude_client, supabase_client) -> int:
 
         record["arxiv_id"] = arxiv_id
         record["paper_title"] = paper.get("title")
+
+        # Normalize keywords to list (Claude may return a string)
+        if "keywords" in record and isinstance(record["keywords"], str):
+            record["keywords"] = [k.strip() for k in record["keywords"].split(",")]
+
+        # Whitelist columns to prevent PostgREST 400 on unexpected fields
+        _ALLOWED = {"failure_type", "robot_task", "cause", "attempted_solutions",
+                    "outcome", "source", "source_type", "keywords", "arxiv_id", "paper_title"}
+        record = {k: v for k, v in record.items() if k in _ALLOWED}
 
         try:
             supabase_client.table("failure_records").insert(record).execute()
