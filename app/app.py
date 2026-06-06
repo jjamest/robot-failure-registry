@@ -125,6 +125,10 @@ def main():
                 st.session_state.pop("selected_id", None)
                 st.rerun()
 
+            if selected_record is None:
+                st.session_state.pop("selected_id", None)
+                st.rerun()
+
             if selected_record:
                 arxiv_id = selected_record.get("arxiv_id")
                 paper = load_paper(arxiv_id) if arxiv_id else None
@@ -144,7 +148,7 @@ def main():
                     st.markdown(f"**Attempted solutions:** {selected_record['attempted_solutions']}")
                 if selected_record.get("outcome"):
                     st.markdown(f"**Outcome:** {selected_record['outcome']}")
-                if selected_record.get("keywords"):
+                if isinstance(selected_record.get("keywords"), list) and selected_record["keywords"]:
                     st.markdown(f"**Keywords:** {', '.join(selected_record['keywords'])}")
 
                 if arxiv_id:
