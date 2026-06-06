@@ -49,6 +49,18 @@ def main():
     st.title("Robot Failure Registry")
     st.caption("A searchable database of documented robotics failures from academic papers.")
 
+    st.markdown("""
+    <style>
+    div[data-testid="column"]:nth-child(2) {
+        animation: slideIn 0.2s ease;
+    }
+    @keyframes slideIn {
+        from { transform: translateX(30px); opacity: 0; }
+        to   { transform: translateX(0);   opacity: 1; }
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
     records = load_records()
     model = load_model()
 
@@ -91,18 +103,20 @@ def main():
 
     st.write(f"**{len(results)} results**")
 
-    for r in results:
-        with st.expander(f"{r.get('failure_type', '—')} — {r.get('robot_task', '—')} | {r.get('paper_title', 'Unknown paper')[:80]}"):
-            if r.get("cause"):
-                st.markdown(f"**Cause:** {r['cause']}")
-            if r.get("attempted_solutions"):
-                st.markdown(f"**Attempted solutions:** {r['attempted_solutions']}")
-            if r.get("outcome"):
-                st.markdown(f"**Outcome:** {r['outcome']}")
-            if r.get("arxiv_id"):
-                st.markdown(f"**Source:** [{r.get('paper_title', r['arxiv_id'])}](https://arxiv.org/abs/{r['arxiv_id']})")
-            if r.get("keywords"):
-                st.markdown(f"**Keywords:** {', '.join(r['keywords'])}")
+    selected_id = st.session_state.get("selected_id")
+
+    if selected_id:
+        list_col, detail_col = st.columns([2, 1])
+    else:
+        list_col = st.container()
+        detail_col = None
+
+    with list_col:
+        for r in results:
+            label = f"**{r.get('failure_type', '—')}** — {r.get('robot_task', '—')}  \n{r.get('paper_title', 'Unknown paper')[:80]}"
+            if st.button(label, key=f"card_{r['id']}"):
+                st.session_state["selected_id"] = r["id"]
+                st.rerun()
 
 
 if __name__ == "__main__":
