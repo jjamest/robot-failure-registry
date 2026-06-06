@@ -100,7 +100,7 @@ def download_and_extract(paper: arxiv.Result) -> dict | None:
 
     if cache_path.exists():
         log.info(f"Cache hit: {arxiv_id}")
-        return json.loads(cache_path.read_text())
+        return json.loads(cache_path.read_text(encoding="utf-8"))
 
     pdf_url = paper.pdf_url
     try:
@@ -145,7 +145,7 @@ def download_and_extract(paper: arxiv.Result) -> dict | None:
         "pdf_url": pdf_url,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
     }
-    cache_path.write_text(json.dumps(record, indent=2, ensure_ascii=False))
+    cache_path.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
     log.info(f"Cached: {arxiv_id} — {paper.title[:60]}")
     return record
 

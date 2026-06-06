@@ -135,7 +135,7 @@ def extract_all():
 
     total = 0
     for path in cache_files:
-        paper = json.loads(path.read_text())
+        paper = json.loads(path.read_text(encoding="utf-8"))
         total += extract_from_paper(paper, claude_client, supabase_client)
 
     log.info(f"Extraction complete. {total} total records inserted.")
