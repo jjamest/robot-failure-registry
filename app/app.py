@@ -29,10 +29,8 @@ def load_records():
     return result.data
 
 
-def build_index(records):
-    model = load_model()
-    index, _ = build_faiss_index(records, model)
-    return index
+def _records_fingerprint(records: list[dict]) -> str:
+    return str(len(records)) + "".join(str(r.get("id", "")) for r in records[:5])
 
 
 def main():
@@ -40,9 +38,18 @@ def main():
     st.caption("A searchable database of documented robotics failures from academic papers.")
 
     records = load_records()
+    model = load_model()
 
-    if "faiss_index" not in st.session_state or st.sidebar.button("Refresh index"):
-        st.session_state["faiss_index"] = build_index(records)
+    # Rebuild index if records changed or user clicked Refresh
+    fingerprint = _records_fingerprint(records)
+    refresh_clicked = st.sidebar.button("Refresh index")
+    if (
+        "faiss_index" not in st.session_state
+        or st.session_state.get("faiss_fingerprint") != fingerprint
+        or refresh_clicked
+    ):
+        st.session_state["faiss_index"] = None  # placeholder; built per-query on filtered set
+        st.session_state["faiss_fingerprint"] = fingerprint
 
     # --- Sidebar filters ---
     st.sidebar.header("Filters")
@@ -62,8 +69,9 @@ def main():
 
     # --- Search ---
     if query.strip():
-        model = load_model()
-        sem_results = semantic_search(query, filtered, st.session_state["faiss_index"], model)
+        # Build FAISS index from filtered subset to avoid positional index mismatch
+        filtered_index, _ = build_faiss_index(filtered, model)
+        sem_results = semantic_search(query, filtered, filtered_index, model)
         kw_results = keyword_filter(filtered, query)
         results = merge_results(sem_results, kw_results)
     else:
