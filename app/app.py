@@ -118,6 +118,48 @@ def main():
                 st.session_state["selected_id"] = r["id"]
                 st.rerun()
 
+    if detail_col is not None:
+        selected_record = next((r for r in records if r["id"] == selected_id), None)
+        with detail_col:
+            if st.button("✕ Close", key="close_panel"):
+                st.session_state.pop("selected_id", None)
+                st.rerun()
+
+            if selected_record:
+                arxiv_id = selected_record.get("arxiv_id")
+                paper = load_paper(arxiv_id) if arxiv_id else None
+
+                st.subheader(selected_record.get("paper_title", "Unknown paper"))
+                if arxiv_id:
+                    st.markdown(f"[View on arXiv](https://arxiv.org/abs/{arxiv_id})")
+
+                if paper and paper.get("abstract"):
+                    st.markdown("**Abstract**")
+                    st.markdown(paper["abstract"])
+
+                st.divider()
+                if selected_record.get("cause"):
+                    st.markdown(f"**Cause:** {selected_record['cause']}")
+                if selected_record.get("attempted_solutions"):
+                    st.markdown(f"**Attempted solutions:** {selected_record['attempted_solutions']}")
+                if selected_record.get("outcome"):
+                    st.markdown(f"**Outcome:** {selected_record['outcome']}")
+                if selected_record.get("keywords"):
+                    st.markdown(f"**Keywords:** {', '.join(selected_record['keywords'])}")
+
+                if arxiv_id:
+                    siblings = [r for r in records if r.get("arxiv_id") == arxiv_id and r["id"] != selected_id]
+                    if siblings:
+                        st.divider()
+                        st.markdown(f"**Other failures from this paper ({len(siblings)})**")
+                        for s in siblings:
+                            if st.button(
+                                f"{s.get('failure_type', '—')} — {s.get('robot_task', '—')}",
+                                key=f"sibling_{s['id']}"
+                            ):
+                                st.session_state["selected_id"] = s["id"]
+                                st.rerun()
+
 
 if __name__ == "__main__":
     main()
