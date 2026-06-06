@@ -1,7 +1,6 @@
 import arxiv
 import json
 import logging
-import os
 import re
 import time
 from datetime import datetime, timezone
@@ -13,14 +12,23 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-CACHE_DIR = Path("data/cache")
-SKIPPED_LOG = Path("skipped.log")
+_PROJECT_ROOT = Path(__file__).parent.parent
+CACHE_DIR = _PROJECT_ROOT / "data" / "cache"
+SKIPPED_LOG = _PROJECT_ROOT / "skipped.log"
+
 SECTION_HEADERS = ["limitation", "discussion", "future work", "failure", "analysis"]
 ARXIV_QUERIES = [
     "robot manipulation failure",
     "sim-to-real transfer failure",
     "reinforcement learning robotics failure",
     "motion planning failure robotics",
+]
+
+# Headers that terminate a relevant section when encountered
+_STOP_HEADERS = [
+    "conclusion", "references", "acknowledgment", "acknowledgement",
+    "appendix", "bibliography", "related work", "introduction", "abstract",
+    "experiments", "results", "evaluation", "method", "approach",
 ]
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -31,6 +39,22 @@ def sanitize_arxiv_id(arxiv_id: str) -> str:
     return re.sub(r"v\d+$", "", arxiv_id)
 
 
+def _looks_like_section_header(line: str) -> bool:
+    stripped = line.strip()
+    if not stripped or len(stripped) > 80:
+        return False
+    # Numbered header: starts with digit(s) optionally followed by dot/space
+    if re.match(r"^\d+[\.\s]", stripped):
+        return True
+    # All-caps short line (common in two-column papers)
+    if stripped.isupper() and len(stripped) > 3:
+        return True
+    # Title-case short line with no sentence-ending punctuation
+    if stripped.istitle() and not stripped.endswith((".", ",", ";")):
+        return True
+    return False
+
+
 def extract_relevant_sections(text: str) -> str | None:
     lines = text.split("\n")
     relevant_chunks = []
@@ -39,23 +63,27 @@ def extract_relevant_sections(text: str) -> str | None:
 
     for line in lines:
         lower = line.lower().strip()
-        is_header = any(kw in lower for kw in SECTION_HEADERS)
-        # Heuristic: a section header is short (< 60 chars) and matches a keyword
-        is_section_boundary = is_header and len(line.strip()) < 60
+        is_relevant_header = (
+            any(kw in lower for kw in SECTION_HEADERS)
+            and _looks_like_section_header(line)
+        )
+        is_stop_header = (
+            any(kw in lower for kw in _STOP_HEADERS)
+            and not any(kw in lower for kw in SECTION_HEADERS)
+            and _looks_like_section_header(line)
+        )
 
-        if is_section_boundary:
+        if is_relevant_header:
             if in_relevant_section and current_chunk:
                 relevant_chunks.append("\n".join(current_chunk))
             in_relevant_section = True
             current_chunk = [line]
+        elif in_relevant_section and is_stop_header:
+            relevant_chunks.append("\n".join(current_chunk))
+            in_relevant_section = False
+            current_chunk = []
         elif in_relevant_section:
-            # Stop collecting if we hit a new non-relevant section header
-            if len(line.strip()) < 60 and line.strip() and line.strip()[0].isdigit():
-                relevant_chunks.append("\n".join(current_chunk))
-                in_relevant_section = False
-                current_chunk = []
-            else:
-                current_chunk.append(line)
+            current_chunk.append(line)
 
     if in_relevant_section and current_chunk:
         relevant_chunks.append("\n".join(current_chunk))
@@ -72,7 +100,7 @@ def download_and_extract(paper: arxiv.Result) -> dict | None:
 
     if cache_path.exists():
         log.info(f"Cache hit: {arxiv_id}")
-        return None  # already cached, skip
+        return json.loads(cache_path.read_text())
 
     pdf_url = paper.pdf_url
     try:
@@ -84,6 +112,10 @@ def download_and_extract(paper: arxiv.Result) -> dict | None:
         return None
 
     pdf_path = CACHE_DIR / f"{arxiv_id}.pdf"
+    if not response.content:
+        _log_skipped(arxiv_id, paper.title, "PDF download returned empty content")
+        return None
+
     pdf_path.write_bytes(response.content)
 
     try:
@@ -94,7 +126,6 @@ def download_and_extract(paper: arxiv.Result) -> dict | None:
     except Exception as e:
         log.warning(f"Failed to extract text from {arxiv_id}: {e}")
         _log_skipped(arxiv_id, paper.title, f"PDF text extraction failed: {e}")
-        pdf_path.unlink(missing_ok=True)
         return None
     finally:
         pdf_path.unlink(missing_ok=True)
