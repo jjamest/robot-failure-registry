@@ -1,4 +1,9 @@
 import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
 import streamlit as st
 from dotenv import load_dotenv
 from supabase import create_client
@@ -27,6 +32,13 @@ def load_records():
     client = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"])
     result = client.table("failure_records").select("*").execute()
     return result.data
+
+
+@st.cache_data(ttl=300)
+def load_paper(arxiv_id: str) -> dict | None:
+    client = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"])
+    result = client.table("papers").select("*").eq("arxiv_id", arxiv_id).limit(1).execute()
+    return result.data[0] if result.data else None
 
 
 def _records_fingerprint(records: list[dict]) -> str:
