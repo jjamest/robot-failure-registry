@@ -192,6 +192,36 @@ def test_extract_from_paper_proceeds_when_screened_in():
     assert claude.messages.create.call_count == 2
 
 
+def test_extract_from_paper_skips_already_screened_out_ids_without_calling_claude():
+    """extract_from_paper must skip screen_paper entirely (no Claude call) for ids already known excluded."""
+    papers_mock = MagicMock()
+    failure_mock = MagicMock()
+    failure_mock.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = []
+
+    def table_side_effect(name):
+        return papers_mock if name == "papers" else failure_mock
+
+    supabase = MagicMock()
+    supabase.table.side_effect = table_side_effect
+
+    claude = MagicMock()
+
+    paper = {
+        "arxiv_id": "2401.00008",
+        "title": "Previously Excluded Paper",
+        "abstract": "Some abstract.",
+        "authors": ["Carol"],
+        "pdf_url": "https://arxiv.org/pdf/2401.00008",
+        "relevant_text": "Some text.",
+    }
+
+    inserted = extract_from_paper(paper, claude, supabase, excluded_ids={"2401.00008"})
+
+    assert inserted == 0
+    claude.messages.create.assert_not_called()
+    failure_mock.insert.assert_not_called()
+
+
 from pipeline.extract import load_screened_excluded_ids
 
 

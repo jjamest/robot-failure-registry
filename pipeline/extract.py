@@ -115,7 +115,8 @@ def load_screened_excluded_ids(log_path: Path = SCREENING_LOG) -> set[str]:
 
 def extract_from_paper(paper: dict, claude_client, supabase_client, excluded_ids: set[str] | None = None) -> int:
     arxiv_id = paper["arxiv_id"]
-    excluded_ids = excluded_ids or set()
+    if excluded_ids is None:
+        excluded_ids = set()
 
     # Always upsert paper metadata regardless of whether failure records exist
     paper_row = {
