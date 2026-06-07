@@ -16,6 +16,7 @@ _PROJECT_ROOT = Path(__file__).parent.parent
 CACHE_DIR = _PROJECT_ROOT / "data" / "cache"
 ERROR_LOG = _PROJECT_ROOT / "extraction_errors.log"
 SCREENING_LOG = _PROJECT_ROOT / "screening_excluded.log"
+CLAUDE_MODEL = "claude-sonnet-4-6"
 
 VALID_FAILURE_TYPES_SET = set(VALID_FAILURE_TYPES)
 
@@ -69,7 +70,7 @@ def screen_paper(paper: dict, claude_client) -> bool:
 
     try:
         message = claude_client.messages.create(
-            model="claude-sonnet-4-6",
+            model=CLAUDE_MODEL,
             max_tokens=256,
             system=system_prompt,
             messages=[{"role": "user", "content": user_message}],
@@ -77,13 +78,11 @@ def screen_paper(paper: dict, claude_client) -> bool:
         raw = message.content[0].text
     except Exception as e:
         log.warning(f"Screening API error for {arxiv_id}: {e}")
-        _log_error(arxiv_id, paper.get("title", ""), f"Screening API error: {e}")
         return True
 
     records = parse_claude_response(raw)
     if not records or "decision" not in records[0]:
         log.warning(f"Unparseable screening response for {arxiv_id}")
-        _log_error(arxiv_id, paper.get("title", ""), "Unparseable screening response")
         return True
 
     decision = records[0].get("decision")
@@ -126,7 +125,7 @@ def extract_from_paper(paper: dict, claude_client, supabase_client) -> int:
 
     try:
         message = claude_client.messages.create(
-            model="claude-sonnet-4-6",
+            model=CLAUDE_MODEL,
             max_tokens=4096,
             system=system_prompt,
             messages=[{"role": "user", "content": user_message}],
