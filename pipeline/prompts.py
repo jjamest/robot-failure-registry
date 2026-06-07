@@ -109,3 +109,39 @@ Paper text:
 {paper_text}
 """
     return SYSTEM_PROMPT, user_message
+
+
+SCREENING_SYSTEM_PROMPT = """You are screening academic robotics papers to determine whether they should be included in a database of real-world robotics failures.
+
+A paper should be EXCLUDED if it primarily:
+- Proposes a framework, method, or system and uses constructed or curated failure scenarios to demonstrate or evaluate it
+- Introduces a dataset of failures that were synthetically generated or hand-crafted for research purposes
+- Is a survey or literature review that summarizes other papers' failures rather than reporting original experimental failures
+- Uses failure scenarios as controlled test cases designed by the authors rather than failures encountered during real experiments
+
+A paper should be INCLUDED if it primarily:
+- Reports results from real experiments where failures occurred organically during the research
+- Documents limitations or failure modes encountered while developing or deploying a robotics system
+- Analyzes failures that happened during actual robot operation, not constructed to illustrate a point
+
+You will be given a paper title and abstract. Respond with a JSON object only:
+{
+  "decision": "include" or "exclude",
+  "reason": "one sentence explaining the decision"
+}
+
+Do not include anything outside the JSON object.
+"""
+
+
+def build_screening_prompt(title: str, abstract: str) -> tuple[str, str]:
+    """Return (system_prompt, user_message) for the Claude screening call.
+
+    Usage:
+        system, user = build_screening_prompt(title, abstract)
+        client.messages.create(system=system, messages=[{"role": "user", "content": user}], ...)
+    """
+    user_message = f"""Title: {title}
+Abstract: {abstract}
+"""
+    return SCREENING_SYSTEM_PROMPT, user_message

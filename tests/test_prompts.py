@@ -25,3 +25,24 @@ def test_prompt_returns_tuple():
 def test_empty_array_rule_present():
     system, _ = build_extraction_prompt("some text")
     assert "[]" in system
+
+
+from pipeline.prompts import build_screening_prompt
+
+
+def test_screening_prompt_returns_tuple():
+    result = build_screening_prompt("Some Title", "Some abstract.")
+    assert isinstance(result, tuple)
+    assert len(result) == 2
+
+def test_screening_prompt_contains_title_and_abstract():
+    system, user = build_screening_prompt("unique_title_sentinel", "unique_abstract_sentinel")
+    assert "unique_title_sentinel" in user
+    assert "unique_abstract_sentinel" in user
+
+def test_screening_prompt_requests_decision_json():
+    system, user = build_screening_prompt("Title", "Abstract")
+    combined = system + user
+    assert "decision" in combined
+    assert "include" in combined
+    assert "exclude" in combined
