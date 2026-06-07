@@ -22,6 +22,10 @@ ARXIV_QUERIES = [
     "sim-to-real transfer failure",
     "reinforcement learning robotics failure",
     "motion planning failure robotics",
+    "robot perception failure detection",
+    "autonomous robot hardware failure case study",
+    "robot navigation failure real world",
+    "human-robot interaction failure analysis",
 ]
 
 # Headers that terminate a relevant section when encountered

@@ -20,7 +20,7 @@ FAILURE_TYPES = [
     "Data Quality Issue", "Hardware Failure", "Task Specification Failure",
 ]
 
-st.set_page_config(page_title="Robot Failure Registry", layout="wide")
+st.set_page_config(page_title="Robot Failure Registry", layout="wide", page_icon="assets\favicon.png")
 
 
 @st.cache_resource
@@ -78,9 +78,7 @@ def main():
     }
     .registry-header-row span {
         padding-right: 14px;
-        border-right: 1px solid rgba(150,150,160,0.25);
     }
-    .registry-header-row span:last-child { border-right: none; }
 
     /* Each row is an st.container(key=f"row_{id}") -> wrapper gets class st-key-row_<id>.
        Stack its two children (markdown content + button) into the same grid cell so the
@@ -106,9 +104,7 @@ def main():
         white-space: nowrap;
         text-overflow: ellipsis;
         padding-right: 14px;
-        border-right: 1px solid rgba(150,150,160,0.14);
     }
-    .registry-row-content span:last-child { border-right: none; padding-right: 0; }
     .registry-cell-failure { color: #7eb8f7; font-weight: 600; }
     .registry-cell-task    { color: #c3e88d; }
     .registry-cell-paper   { color: inherit; opacity: 0.85; }
@@ -238,6 +234,9 @@ def main():
                     st.subheader(selected_record.get("paper_title", "Unknown paper"))
                     if arxiv_id:
                         st.markdown(f"[View on arXiv](https://arxiv.org/abs/{arxiv_id})")
+
+                    if paper and paper.get("authors"):
+                        st.markdown(f"**Authors:** {', '.join(paper['authors'])}")
 
                     if paper and paper.get("abstract"):
                         st.markdown("**Abstract**")
