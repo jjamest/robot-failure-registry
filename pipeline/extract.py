@@ -121,6 +121,9 @@ def extract_from_paper(paper: dict, claude_client, supabase_client) -> int:
         log.info(f"Already extracted: {arxiv_id}")
         return 0
 
+    if not screen_paper(paper, claude_client):
+        return 0
+
     system_prompt, user_message = build_extraction_prompt(paper["relevant_text"])
 
     try:

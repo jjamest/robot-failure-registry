@@ -121,3 +121,70 @@ def test_screen_paper_fails_open_on_api_error():
     claude.messages.create.side_effect = Exception("API down")
     paper = {"arxiv_id": "2401.00005", "title": "T", "abstract": "A"}
     assert screen_paper(paper, claude) is True
+
+
+def test_extract_from_paper_skips_extraction_when_screened_out():
+    """extract_from_paper must not call Claude for extraction when screening excludes the paper."""
+    papers_mock = MagicMock()
+    failure_mock = MagicMock()
+    failure_mock.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = []
+
+    def table_side_effect(name):
+        return papers_mock if name == "papers" else failure_mock
+
+    supabase = MagicMock()
+    supabase.table.side_effect = table_side_effect
+
+    claude = MagicMock()
+    claude.messages.create.return_value.stop_reason = "end_turn"
+    claude.messages.create.return_value.content = [
+        MagicMock(text='{"decision": "exclude", "reason": "Uses constructed scenarios."}')
+    ]
+
+    paper = {
+        "arxiv_id": "2401.00006",
+        "title": "Test Framework Paper",
+        "abstract": "We propose a framework and demonstrate it on curated failure scenarios.",
+        "authors": ["Alice"],
+        "pdf_url": "https://arxiv.org/pdf/2401.00006",
+        "relevant_text": "Some text.",
+    }
+
+    inserted = extract_from_paper(paper, claude, supabase)
+
+    assert inserted == 0
+    # Only the screening call should have happened — not a second call for extraction
+    assert claude.messages.create.call_count == 1
+    failure_mock.insert.assert_not_called()
+
+
+def test_extract_from_paper_proceeds_when_screened_in():
+    """extract_from_paper must call Claude for extraction when screening includes the paper."""
+    papers_mock = MagicMock()
+    failure_mock = MagicMock()
+    failure_mock.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = []
+
+    def table_side_effect(name):
+        return papers_mock if name == "papers" else failure_mock
+
+    supabase = MagicMock()
+    supabase.table.side_effect = table_side_effect
+
+    claude = MagicMock()
+    screening_response = MagicMock(stop_reason="end_turn", content=[MagicMock(text='{"decision": "include", "reason": "Reports real failures."}')])
+    extraction_response = MagicMock(stop_reason="end_turn", content=[MagicMock(text='[{"failure_type": "Hardware Failure", "robot_task": "navigation", "cause": "motor burned", "source": "Sec 3", "source_type": "arxiv"}]')])
+    claude.messages.create.side_effect = [screening_response, extraction_response]
+
+    paper = {
+        "arxiv_id": "2401.00007",
+        "title": "Real Deployment Paper",
+        "abstract": "We deployed our system and report failures encountered.",
+        "authors": ["Bob"],
+        "pdf_url": "https://arxiv.org/pdf/2401.00007",
+        "relevant_text": "Motor burned during navigation test.",
+    }
+
+    inserted = extract_from_paper(paper, claude, supabase)
+
+    assert inserted == 1
+    assert claude.messages.create.call_count == 2
