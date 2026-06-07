@@ -1,4 +1,6 @@
 import json
+import tempfile
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 from pipeline.extract import parse_claude_response, validate_record, extract_from_paper
 from pipeline.prompts import VALID_FAILURE_TYPES
@@ -188,3 +190,24 @@ def test_extract_from_paper_proceeds_when_screened_in():
 
     assert inserted == 1
     assert claude.messages.create.call_count == 2
+
+
+from pipeline.extract import load_screened_excluded_ids
+
+
+def test_load_screened_excluded_ids_parses_log_file():
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".log", delete=False, newline="") as f:
+        f.write("2401.00001\tSome Title\tUses constructed scenarios.\n")
+        f.write("2401.00002\tAnother Title\tSurvey paper.\n")
+        path = Path(f.name)
+
+    try:
+        ids = load_screened_excluded_ids(path)
+        assert ids == {"2401.00001", "2401.00002"}
+    finally:
+        path.unlink()
+
+
+def test_load_screened_excluded_ids_returns_empty_set_when_file_missing():
+    ids = load_screened_excluded_ids(Path("does_not_exist_screening.log"))
+    assert ids == set()

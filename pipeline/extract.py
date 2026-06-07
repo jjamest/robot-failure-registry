@@ -101,8 +101,21 @@ def _log_screening_excluded(arxiv_id: str, title: str, reason: str):
         f.write(f"{arxiv_id}\t{title[:80]}\t{reason}\n")
 
 
-def extract_from_paper(paper: dict, claude_client, supabase_client) -> int:
+def load_screened_excluded_ids(log_path: Path = SCREENING_LOG) -> set[str]:
+    """Read previously screened-out arxiv_ids from the screening log so reruns skip re-screening them."""
+    if not log_path.exists():
+        return set()
+    ids = set()
+    for line in log_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        ids.add(line.split("\t", 1)[0])
+    return ids
+
+
+def extract_from_paper(paper: dict, claude_client, supabase_client, excluded_ids: set[str] | None = None) -> int:
     arxiv_id = paper["arxiv_id"]
+    excluded_ids = excluded_ids or set()
 
     # Always upsert paper metadata regardless of whether failure records exist
     paper_row = {
@@ -119,6 +132,10 @@ def extract_from_paper(paper: dict, claude_client, supabase_client) -> int:
 
     if already_extracted(supabase_client, arxiv_id):
         log.info(f"Already extracted: {arxiv_id}")
+        return 0
+
+    if arxiv_id in excluded_ids:
+        log.info(f"Already screened out: {arxiv_id}")
         return 0
 
     if not screen_paper(paper, claude_client):
@@ -190,13 +207,16 @@ def extract_all():
         os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"]
     )
 
+    excluded_ids = load_screened_excluded_ids()
+    log.info(f"Loaded {len(excluded_ids)} previously screened-out paper ids")
+
     cache_files = sorted(CACHE_DIR.glob("*.json"))
     log.info(f"Found {len(cache_files)} cached papers")
 
     total = 0
     for path in cache_files:
         paper = json.loads(path.read_text(encoding="utf-8"))
-        total += extract_from_paper(paper, claude_client, supabase_client)
+        total += extract_from_paper(paper, claude_client, supabase_client, excluded_ids)
 
     log.info(f"Extraction complete. {total} total records inserted.")
 
