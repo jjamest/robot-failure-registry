@@ -1,3 +1,4 @@
+import base64
 import html
 import os
 import sys
@@ -20,7 +21,18 @@ FAILURE_TYPES = [
     "Data Quality Issue", "Hardware Failure", "Task Specification Failure",
 ]
 
-st.set_page_config(page_title="Robot Failure Registry", layout="wide", page_icon="assets\favicon.png")
+ASSETS_DIR = Path(__file__).parent / "assets"
+FAVICON_PATH = ASSETS_DIR / "favicon.png"
+ICON_PATH = ASSETS_DIR / "icon.svg"
+
+st.set_page_config(
+    page_title="Robot Failure Registry",
+    layout="wide",
+    page_icon=str(FAVICON_PATH),
+    initial_sidebar_state="expanded",
+)
+
+_ICON_B64 = base64.b64encode(ICON_PATH.read_bytes()).decode("ascii")
 
 
 @st.cache_resource
@@ -52,6 +64,42 @@ def main():
 
     st.markdown("""
     <style>
+    /* Sidebar logo pinned to the top, above the filter controls */
+    [data-testid="stSidebarHeader"]::before {
+        content: "";
+        display: block;
+        width: 36px;
+        height: 36px;
+        margin: 4px 0 4px 4px;
+        background-image: url("data:image/svg+xml;base64, """ + _ICON_B64 + """");
+        background-repeat: no-repeat;
+        background-size: contain;
+    }
+    /* Align the "Press Enter to apply" hint with the search input instead of
+       letting it float flush to the widget's right edge. */
+    div[data-testid="stTextInput"] [data-testid="InputInstructions"] {
+        justify-content: flex-end;
+        align-items: center;
+        height: 100%;
+        padding: 0 12px 0 0;
+        margin: 0;
+        font-size: 0.75rem;
+        opacity: 0.6;
+    }
+    div[data-testid="stTextInput"] div[data-baseweb="base-input"] {
+        position: relative;
+    }
+    div[data-testid="stTextInput"] [data-testid="InputInstructions"] {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+    }
+
+    /* Hide the sidebar collapse control so the sidebar can't be collapsed */
+    [data-testid="stSidebarCollapseButton"] {
+        display: none;
+    }
     div[class*="st-key-detail_panel"] {
         animation: panelSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
         border-left: 1px solid rgba(150,150,160,0.18);
