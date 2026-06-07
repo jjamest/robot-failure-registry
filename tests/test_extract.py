@@ -86,3 +86,38 @@ def test_extract_from_paper_upserts_papers_table():
         },
         on_conflict="arxiv_id",
     )
+
+
+from pipeline.extract import screen_paper
+
+
+def _make_claude_mock(decision_json: str, stop_reason: str = "end_turn"):
+    claude = MagicMock()
+    claude.messages.create.return_value.stop_reason = stop_reason
+    claude.messages.create.return_value.content = [MagicMock(text=decision_json)]
+    return claude
+
+
+def test_screen_paper_returns_true_for_include():
+    claude = _make_claude_mock('{"decision": "include", "reason": "Reports real-world failures."}')
+    paper = {"arxiv_id": "2401.00002", "title": "T", "abstract": "A"}
+    assert screen_paper(paper, claude) is True
+
+
+def test_screen_paper_returns_false_for_exclude():
+    claude = _make_claude_mock('{"decision": "exclude", "reason": "Uses constructed scenarios to demo a framework."}')
+    paper = {"arxiv_id": "2401.00003", "title": "T", "abstract": "A"}
+    assert screen_paper(paper, claude) is False
+
+
+def test_screen_paper_fails_open_on_unparseable_response():
+    claude = _make_claude_mock("not json at all")
+    paper = {"arxiv_id": "2401.00004", "title": "T", "abstract": "A"}
+    assert screen_paper(paper, claude) is True
+
+
+def test_screen_paper_fails_open_on_api_error():
+    claude = MagicMock()
+    claude.messages.create.side_effect = Exception("API down")
+    paper = {"arxiv_id": "2401.00005", "title": "T", "abstract": "A"}
+    assert screen_paper(paper, claude) is True

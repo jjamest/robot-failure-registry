@@ -8,13 +8,14 @@ import anthropic
 from dotenv import load_dotenv
 from supabase import create_client
 
-from pipeline.prompts import build_extraction_prompt, VALID_FAILURE_TYPES
+from pipeline.prompts import build_extraction_prompt, build_screening_prompt, VALID_FAILURE_TYPES
 
 load_dotenv()
 
 _PROJECT_ROOT = Path(__file__).parent.parent
 CACHE_DIR = _PROJECT_ROOT / "data" / "cache"
 ERROR_LOG = _PROJECT_ROOT / "extraction_errors.log"
+SCREENING_LOG = _PROJECT_ROOT / "screening_excluded.log"
 
 VALID_FAILURE_TYPES_SET = set(VALID_FAILURE_TYPES)
 
@@ -55,6 +56,50 @@ def already_extracted(supabase_client, arxiv_id: str) -> bool:
         .execute()
     )
     return len(result.data) > 0
+
+
+def screen_paper(paper: dict, claude_client) -> bool:
+    """Return True if the paper should proceed to extraction, False if it should be excluded.
+
+    Fails open (returns True) on API errors or unparseable responses so a flaky
+    screening call never permanently excludes a viable paper.
+    """
+    arxiv_id = paper["arxiv_id"]
+    system_prompt, user_message = build_screening_prompt(paper.get("title", ""), paper.get("abstract", ""))
+
+    try:
+        message = claude_client.messages.create(
+            model="claude-sonnet-4-6",
+            max_tokens=256,
+            system=system_prompt,
+            messages=[{"role": "user", "content": user_message}],
+        )
+        raw = message.content[0].text
+    except Exception as e:
+        log.warning(f"Screening API error for {arxiv_id}: {e}")
+        _log_error(arxiv_id, paper.get("title", ""), f"Screening API error: {e}")
+        return True
+
+    records = parse_claude_response(raw)
+    if not records or "decision" not in records[0]:
+        log.warning(f"Unparseable screening response for {arxiv_id}")
+        _log_error(arxiv_id, paper.get("title", ""), "Unparseable screening response")
+        return True
+
+    decision = records[0].get("decision")
+    reason = records[0].get("reason", "")
+
+    if decision == "exclude":
+        log.info(f"Screened out {arxiv_id}: {reason}")
+        _log_screening_excluded(arxiv_id, paper.get("title", ""), reason)
+        return False
+
+    return True
+
+
+def _log_screening_excluded(arxiv_id: str, title: str, reason: str):
+    with open(SCREENING_LOG, "a") as f:
+        f.write(f"{arxiv_id}\t{title[:80]}\t{reason}\n")
 
 
 def extract_from_paper(paper: dict, claude_client, supabase_client) -> int:
