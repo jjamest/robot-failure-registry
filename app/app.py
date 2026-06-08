@@ -1,4 +1,3 @@
-import base64
 import html
 import os
 import sys
@@ -12,6 +11,7 @@ from supabase import create_client
 from sentence_transformers import SentenceTransformer
 
 from app.search import build_faiss_index, semantic_search, keyword_filter, merge_results
+from app.ui import FAVICON_PATH, inject_sidebar_logo
 
 load_dotenv()
 
@@ -21,18 +21,12 @@ FAILURE_TYPES = [
     "Data Quality Issue", "Hardware Failure", "Task Specification Failure",
 ]
 
-ASSETS_DIR = Path(__file__).parent / "assets"
-FAVICON_PATH = ASSETS_DIR / "favicon.png"
-ICON_PATH = ASSETS_DIR / "icon.svg"
-
 st.set_page_config(
     page_title="Robot Failure Registry",
     layout="wide",
     page_icon=str(FAVICON_PATH),
     initial_sidebar_state="expanded",
 )
-
-_ICON_B64 = base64.b64encode(ICON_PATH.read_bytes()).decode("ascii")
 
 
 @st.cache_resource
@@ -62,19 +56,10 @@ def main():
     st.title("Robot Failure Registry")
     st.caption("A searchable database of documented robotics failures from academic papers.")
 
+    inject_sidebar_logo()
+
     st.markdown("""
     <style>
-    /* Sidebar logo pinned to the top, above the filter controls */
-    [data-testid="stSidebarHeader"]::before {
-        content: "";
-        display: block;
-        width: 36px;
-        height: 36px;
-        margin: 4px 0 4px 4px;
-        background-image: url("data:image/svg+xml;base64, """ + _ICON_B64 + """");
-        background-repeat: no-repeat;
-        background-size: contain;
-    }
     /* Align the "Press Enter to apply" hint with the search input instead of
        letting it float flush to the widget's right edge. */
     div[data-testid="stTextInput"] [data-testid="InputInstructions"] {
@@ -96,9 +81,14 @@ def main():
         bottom: 0;
     }
 
-    /* Hide the sidebar collapse control so the sidebar can't be collapsed */
-    [data-testid="stSidebarCollapseButton"] {
-        display: none;
+    /* Split view: when an entry is open, the results list and the detail
+       panel each get their own fixed-height, independently scrollable area —
+       so scrolling far down the list doesn't carry the panel out of view,
+       and vice versa. */
+    div[class*="st-key-results_scroll"],
+    div[class*="st-key-detail_panel"] {
+        max-height: calc(100vh - 14rem);
+        overflow-y: auto;
     }
     div[class*="st-key-detail_panel"] {
         animation: panelSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
@@ -233,35 +223,37 @@ def main():
         detail_col = None
 
     with list_col:
-        # Table header — grid columns must mirror .registry-row-content
-        st.markdown(
-            '<div class="registry-grid-row registry-header-row">'
-            '<span>Failure Type</span>'
-            '<span>Robot Task</span>'
-            '<span>Paper</span>'
-            '</div>',
-            unsafe_allow_html=True,
-        )
+        results_scroll = st.container(key="results_scroll") if selected_id else st.container()
+        with results_scroll:
+            # Table header — grid columns must mirror .registry-row-content
+            st.markdown(
+                '<div class="registry-grid-row registry-header-row">'
+                '<span>Failure Type</span>'
+                '<span>Robot Task</span>'
+                '<span>Paper</span>'
+                '</div>',
+                unsafe_allow_html=True,
+            )
 
-        for r in results:
-            failure_type = html.escape(r.get("failure_type") or "—")
-            robot_task   = html.escape(r.get("robot_task") or "—")
-            paper_title  = html.escape(r.get("paper_title") or "Unknown paper")
-            is_selected  = r["id"] == selected_id
+            for r in results:
+                failure_type = html.escape(r.get("failure_type") or "—")
+                robot_task   = html.escape(r.get("robot_task") or "—")
+                paper_title  = html.escape(r.get("paper_title") or "Unknown paper")
+                is_selected  = r["id"] == selected_id
 
-            row_class = "registry-row-content" + (" registry-row-selected" if is_selected else "")
-            with st.container(key=f"row_{r['id']}"):
-                st.markdown(
-                    f'<div class="registry-grid-row {row_class}">'
-                    f'  <span class="registry-cell-failure">{failure_type}</span>'
-                    f'  <span class="registry-cell-task">{robot_task}</span>'
-                    f'  <span class="registry-cell-paper">{paper_title}</span>'
-                    f'</div>',
-                    unsafe_allow_html=True,
-                )
-                if st.button("", key=f"card_{r['id']}"):
-                    st.session_state["selected_id"] = r["id"]
-                    st.rerun()
+                row_class = "registry-row-content" + (" registry-row-selected" if is_selected else "")
+                with st.container(key=f"row_{r['id']}"):
+                    st.markdown(
+                        f'<div class="registry-grid-row {row_class}">'
+                        f'  <span class="registry-cell-failure">{failure_type}</span>'
+                        f'  <span class="registry-cell-task">{robot_task}</span>'
+                        f'  <span class="registry-cell-paper">{paper_title}</span>'
+                        f'</div>',
+                        unsafe_allow_html=True,
+                    )
+                    if st.button("", key=f"card_{r['id']}"):
+                        st.session_state["selected_id"] = r["id"]
+                        st.rerun()
 
     if detail_col is not None:
         selected_record = next((r for r in records if r["id"] == selected_id), None)
