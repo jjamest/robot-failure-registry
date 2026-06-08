@@ -1,6 +1,6 @@
 # Robot Failure Registry
 
-A searchable database of documented robotics failures, extracted automatically from arXiv papers and GitHub Issues. Each entry records what broke, why, what was tried, and whether it worked with a link back to the original source.
+A searchable database of documented robotics failures, extracted automatically from arXiv papers. Each entry records what broke, why, what was tried, and whether it worked with a link back to the original source.
 
 See [docs/prd/prd.md](docs/prd/prd.md) for the full product spec and [docs/taxonomy.md](docs/taxonomy.md) for the failure taxonomy definitions.
 
