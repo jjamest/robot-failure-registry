@@ -85,8 +85,7 @@ def main():
        panel each get their own fixed-height, independently scrollable area —
        so scrolling far down the list doesn't carry the panel out of view,
        and vice versa. */
-    div[class*="st-key-results_scroll"],
-    div[class*="st-key-detail_panel"] {
+    div[class*="st-key-results_scroll"] {
         max-height: calc(100vh - 14rem);
         overflow-y: auto;
     }
@@ -95,6 +94,13 @@ def main():
         border-left: 1px solid rgba(150,150,160,0.18);
         box-shadow: -12px 0 24px -12px rgba(0,0,0,0.25);
         padding-left: 1.5rem;
+        padding-bottom: 3rem;
+        overflow: visible;
+    }
+    div[class*="st-key-detail_panel"] * {
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+        word-break: break-word;
     }
     @keyframes panelSlideIn {
         from { transform: translateX(100%); opacity: 0; }
@@ -217,7 +223,7 @@ def main():
     selected_id = st.session_state.get("selected_id")
 
     if selected_id:
-        list_col, detail_col = st.columns([2, 1])
+        list_col, detail_col = st.columns([1, 1])
     else:
         list_col = st.container()
         detail_col = None
