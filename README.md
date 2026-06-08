@@ -4,6 +4,8 @@ A searchable database of documented robotics failures, extracted automatically f
 
 See [docs/prd/prd.md](docs/prd/prd.md) for the full product spec and [docs/taxonomy.md](docs/taxonomy.md) for the failure taxonomy definitions.
 
+<img width="3525" height="1924" alt="image" src="https://github.com/user-attachments/assets/79ed8b9c-ba96-4848-ad1e-6728a6470377" />
+
 ## Features
 
 - Structured failure records classified into nine taxonomy categories (Perception, Planning, Control, Sim-to-Real Gap, Distribution Shift, Reward Misspecification, Data Quality, Hardware, Task Specification)
